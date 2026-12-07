@@ -1,8 +1,10 @@
+from .exceptions import CustomException
+
 from pathlib import Path
 import sys, yaml, json
 
-from . import CustomException
-
+# add default fallback to string for unsupported data types
+yaml.SafeDumper.add_representer(None, lambda dumper, data: dumper.represent_str(str(data)))
 
 def load_json(s:str | None = None, path:str | None = None) -> dict:
     """reads the data present inside the file provided in \'path\' variable
@@ -48,7 +50,7 @@ def load_yaml(path:str) -> dict:
         path (str): path of the yaml file
 
     Returns:
-        ConfigBox: dict["key"] = value --------->  dict.key = value
+        dict: dict["key"] = value --------->  dict.key = value
     """
     try:
         with open(Path(path).absolute(), "r") as yaml_file_obj:
@@ -68,5 +70,4 @@ def dump_yaml(content:dict, file_path:str) -> None:
             yaml.safe_dump(content, file)
     except Exception as e:
         raise CustomException(e, sys)
-
 

@@ -1,18 +1,9 @@
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, field_validator
 from pathlib import Path
 import pandas as pd
-import numpy as np
 import sqlalchemy
 
-PandasDtypeName2Class = {
-    "object": np.object_, 
-    "str": pd.StringDtype(storage='python', na_value=np.nan), 
-    "float64": np.float64,
-    "int64": np.int64, 
-    "datetime64[us]": np.dtype("datetime64[us]"),
-    "datetime64[ns]": np.dtype("datetime64[ns]")
-}
-
+# vars 
 PandasDtypeName2SqlalchemyType = {
     "object": sqlalchemy.String(), 
     "str": sqlalchemy.String(), 
@@ -20,17 +11,6 @@ PandasDtypeName2SqlalchemyType = {
     "int64": sqlalchemy.BigInteger(), 
     "datetime64[us]": sqlalchemy.DateTime(),
     "datetime64[ns]": sqlalchemy.DateTime()
-}
-
-PandasFeaturesSchema = {
-    'Invoice': PandasDtypeName2Class["object"],
-    'StockCode': PandasDtypeName2Class["object"],
-    'Description': PandasDtypeName2Class["object"],
-    'Quantity': PandasDtypeName2Class["int64"],
-    'InvoiceDate': PandasDtypeName2Class["datetime64[us]"],
-    'Price': PandasDtypeName2Class["float64"],
-    'Customer ID': PandasDtypeName2Class["float64"],
-    'Country': PandasDtypeName2Class["str"]
 }
 
 SqlFeaturesSchema = {
@@ -44,17 +24,33 @@ SqlFeaturesSchema = {
     'Country': PandasDtypeName2SqlalchemyType["str"]
 }
 
-# operators
-class DataCollectorConfigType(BaseModel): 
+FinalizedDtypesForFeatures = {
+    'invoice': 'str',
+    'stockcode': 'str',
+    'description': 'str',
+    'invoicedate': 'datetime64[us]',
+    'quantity': 'int64',
+    'price': 'float64',
+    'customerid': 'float64',
+    'country': 'str'
+}
+
+class FrozenBaseModel(BaseModel): 
+    model_config = ConfigDict(frozen=True)
+
+# config
+class DataCollectorConfigType(FrozenBaseModel): 
     """
-    DESCRIPTION: configuration for DataCollector
+    configuration for DataCollector
     
     PARAMS: 
-    - source_uri (str): source uri of the file 
+    - mongodb_uri (str | None): mongodb uri to fetch data and schema, defaults to None
+    - db_mongodb (str): database which stores collection of the data
+    - collection_mongodb (str): collection of mongodb database which stores the data
+    - schema_collection_mongodb (str): collection of mongodb database which stores the schema
     - raw_data_path (Path): path to save final dataframe as .csv
     - schema_path (Path): path to save json schema 
-    - delete (bool): True delets all previous files create in the process of making final .csv file, False leaves all file which you can see and inspect, defaults to True
-    - db_name (str): database name to connect with postgreSQL, defaults to churn 
+    - db_name (str): database name to connect with postgreSQL, defaults to vcip 
     - db_host (str): postgreSQL host address, defaults to 127.0.0.1
     - db_port (int): postgreSQL port to connect, defaults to 5432
     - db_user (str | None): database username for postgreSQL to connect, default to none. Note: if None then env var \"DB_USER\" must be available or throws error
@@ -62,47 +58,90 @@ class DataCollectorConfigType(BaseModel):
     - table_name (str | None): name of table inside the database, defaults to online_retail_ii
     - schema_table_name (str | None): name of table inside the database to store schema for online_retail_ii dataset(unstructured data), defaults to online_retail_ii_schema
     """ 
-    source_uri: str
+    mongodb_uri: str | None = None
+    db_mongodb: str
+    collection_mongodb: str
+    schema_collection_mongodb: str
     raw_data_path: Path
     schema_path: Path
-    delete: bool = True
-    db_name: str = "churn"
+    db_name: str = "vcip"
     db_host: str = "127.0.0.1"
     db_port: int = 5432 
-    db_user: str = None
-    db_pass: str = None
+    db_user: str | None = None
+    db_pass: str | None = None
     table_name: str = "online_retail_ii"
     schema_table_name: str = "online_retail_ii_schema"
 
-# pipelines
-class DataPipelineConfigType(BaseModel): 
-    collector: DataCollectorConfigType
+class DataCleanerConfigType(FrozenBaseModel): 
+    """
+    configuration for DataCleaner
 
-class ModelPipelineConfigType(BaseModel): 
-    ...
-
-# global config
-class ConfigType(BaseModel): 
-    data: DataPipelineConfigType
-    # model: ModelPipelineConfigType
-
-# returns
-class DataCollectorArtifacts(BaseModel): 
-    df_: pd.DataFrame
-    schema_: SchemaModel
-    df_path: Path
+    PARAMS: 
+        * cleaned_data_path (Path): path to save cleaned data as a csv file
+        * schema_path (Path): path to save schema data as a json file
+        * min_year (int): minimum value for the year of feature invoice date to validate
+        * max_year (int): maximum value for the year of feature invoice date to validate
+        * min_month (int): minimum value for the month of feature invoice date to validate
+        * max_month (int): maximum value for the month of feature invoice date to validate
+        * min_day (int): minimum value for the day of feature invoice date to validate
+        * max_day (int): maximum value for the day of feature invoice date to validate
+    """
+    cleaned_data_path: Path 
     schema_path: Path
+    min_year: int = 2009
+    max_year: int = 2011
+    min_month: int = 1
+    max_month: int = 12
+    min_day: int = 1
+    max_day: int = 31 
     model_config = ConfigDict(
         arbitrary_types_allowed=True
     )
 
+# pipelines
+class DataPipelineConfigType(FrozenBaseModel): 
+    collector: DataCollectorConfigType
+    cleaner: DataCleanerConfigType
+
+class ModelPipelineConfigType(FrozenBaseModel): 
+    ...
+
+# global pipeline config
+class ConfigType(FrozenBaseModel): 
+    data: DataPipelineConfigType
+    # model: ModelPipelineConfigType
+
+# artifacts
+class DataCollectorArtifacts(FrozenBaseModel): 
+    df_: pd.DataFrame
+    schema_: SchemaModel
+    df_path: Path
+    schema_path: Path
+    db_url: str 
+    data_table_name: str 
+    schema_table_name: str 
+    model_config = ConfigDict(
+        arbitrary_types_allowed=True
+    )
+
+class DataCleanerArtifacts(FrozenBaseModel): 
+    df_: pd.DataFrame
+    schema_: SchemaModel
+    df_path: Path 
+    schema_path: Path 
+    initial_nullrate: dict
+    current_nullrate: dict
+    model_config = ConfigDict(
+        arbitrary_types_allowed=True
+    )
+
+
 # schema model for generated schema 
-class BaseSchema(BaseModel):
+class BaseSchema(FrozenBaseModel):
     model_config = ConfigDict(
         arbitrary_types_allowed=True,
         populate_by_name=True,
     )
-
 
 class InvoiceSchema(BaseSchema):
     count: int
@@ -111,7 +150,6 @@ class InvoiceSchema(BaseSchema):
     freq: int
     type: str
 
-
 class StockCodeSchema(BaseSchema):
     count: int
     unique: int
@@ -119,14 +157,12 @@ class StockCodeSchema(BaseSchema):
     freq: int
     type: str
 
-
 class DescriptionSchema(BaseSchema):
     count: int
     unique: int
     top: str
     freq: int
     type: str
-
 
 class QuantitySchema(BaseSchema):
     count: float
@@ -139,10 +175,8 @@ class QuantitySchema(BaseSchema):
     max: float
     type: str
 
-
 class InvoiceDateSchema(BaseSchema):
     count: int
-    mean: pd.Timestamp
     min: pd.Timestamp
     q25: pd.Timestamp = Field(alias="25%")
     q50: pd.Timestamp = Field(alias="50%")
@@ -150,6 +184,12 @@ class InvoiceDateSchema(BaseSchema):
     max: pd.Timestamp
     type: str
 
+    @field_validator("min", "q25", "q50", "q75", "max", mode="before")
+    @classmethod 
+    def parse_timestamp(cls, v): 
+        if not isinstance(v, pd.Timestamp): 
+            return pd.Timestamp(v)
+        return v
 
 class PriceSchema(BaseSchema):
     count: float
@@ -162,7 +202,6 @@ class PriceSchema(BaseSchema):
     max: float
     type: str
 
-
 class CustomerIDSchema(BaseSchema):
     count: float
     mean: float
@@ -174,7 +213,6 @@ class CustomerIDSchema(BaseSchema):
     max: float
     type: str
 
-
 class CountrySchema(BaseSchema):
     count: int
     unique: int
@@ -182,15 +220,14 @@ class CountrySchema(BaseSchema):
     freq: int
     type: str
 
-
-class SchemaModel(BaseModel):
+class SchemaModel(BaseSchema):
     invoice: InvoiceSchema
     stockcode: StockCodeSchema
     description: DescriptionSchema
     quantity: QuantitySchema
     invoicedate: InvoiceDateSchema
     price: PriceSchema
-    customer_id: CustomerIDSchema = Field(alias="customer id")
+    customerid: CustomerIDSchema
     country: CountrySchema
 
     model_config = ConfigDict(

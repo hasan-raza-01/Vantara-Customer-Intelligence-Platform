@@ -1,12 +1,21 @@
 data: 
   collector:
-    source_uri: https://github.com/hasan-raza-01/Data/raw/main/online+retail+ii.zip
-    raw_data_path: data/raw/data.csv
-    schema_path: data/raw/schema.json
-    delete: True # Optional, defaults to True
-    db_name: churn # Optional, defaults to churn 
-    db_host: 127.0.0.1 # Optional, defaults to 127.0.0.1
+    db_mongodb: "vcip"
+    collection_mongodb: "online_retail_ii"
+    schema_collection_mongodb: "schema"
+    raw_data_path: "data/raw/data.csv"
+    schema_path: "data/raw/schema.json"
+    db_name: "vcip" # Optional, defaults to vcip 
+    db_host: "127.0.0.1" # Optional, defaults to 127.0.0.1
     db_port: 5432 # Optional, defaults to 5432
-    table_name: online_retail_ii # Optional, defaults to online_retail_ii
-    schema_table_name: schema # Optional, defaults to online_retail_ii_schema
-
+    table_name: "online_retail_ii" # Optional, defaults to online_retail_ii
+    schema_table_name: "schema" # Optional, defaults to online_retail_ii_schema
+  cleaner: 
+    cleaned_data_path: "data/interim/data.csv"
+    schema_path: "data/interim/schema.json"
+    min_year: 2009 # Optional, defaults to 2009 
+    max_year: 2011 # Optional, defaults to 2011 
+    min_month: 1 # Optional, defaults to 1 
+    max_month: 12 # Optional, defaults to 12 
+    min_day: 1 # Optional, defaults to 1 
+    max_day: 31 # Optional, defaults to 31 

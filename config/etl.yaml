@@ -1,0 +1,6 @@
+source_uri: "https://github.com/hasan-raza-01/Data/raw/main/online+retail+ii.zip"
+path: "dataset" # Optional, defaults to dataset
+delete: False # Optional, defaults to True
+db_name: "vcip" # Optional, defaults to vcip
+db_collection: "online_retail_ii"  # Optional, defaults to online_retail_ii
+db_schema_collection: "schema" # Optional, defaults to schema
