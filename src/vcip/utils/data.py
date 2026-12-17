@@ -103,11 +103,11 @@ def check_range(
     return True 
 
 # calculates statistical 5 number summary
-def five_num_summary(
+def iqr_bounds(
         feature: Iterable
     ) -> dict[str, float]: 
     """
-    calculates satistical five number summary
+    calculates satistical IQR and bounds
 
     PARAMS: 
         * feature ( Iterable ) : feature data in iterable form
@@ -117,7 +117,7 @@ def five_num_summary(
 
     NOTE: statistical summary refers to Q1, Q3, IQR, Lower bound and Higher bound
     """
-    Q1, Q3 = np.quantile(feature, [0.25, 0.75])
+    Q1, Q3 = np.nanquantile(feature, [0.25, 0.75])
     IQR = float(Q3 - Q1)
     lower_bound = float(Q1 - (1.5*IQR))
     higher_bound = float(Q3 + (1.5*IQR))

@@ -113,10 +113,10 @@ class ConfigType(FrozenBaseModel):
 
 # artifacts
 class DataCollectorArtifacts(FrozenBaseModel): 
-    df_: pd.DataFrame
-    schema_: SchemaModel
-    df_path: Path
-    schema_path: Path
+    df_: pd.DataFrame | None = None
+    schema_: SchemaModel | None = None
+    df_path: Path | None = None
+    schema_path: Path | None = None
     db_url: str 
     data_table_name: str 
     schema_table_name: str 
@@ -125,8 +125,8 @@ class DataCollectorArtifacts(FrozenBaseModel):
     )
 
 class DataCleanerArtifacts(FrozenBaseModel): 
-    df_: pd.DataFrame
-    schema_: SchemaModel
+    df_: pd.DataFrame | None = None
+    schema_: SchemaModel | None = None
     df_path: Path 
     schema_path: Path 
     initial_nullrate: dict

@@ -2,7 +2,7 @@ from ..utils.functions import get_logger
 from ..utils.exceptions import CustomException, NullRateChangedError, ValidationError
 from ..utils.io import load_json, dump_json
 from ..utils.types import SchemaModel, DataCleanerConfigType, FinalizedDtypesForFeatures, DataCollectorArtifacts, DataCleanerArtifacts
-from ..utils.data import generate_schema, calculate_null_rate, get_unmatched_nullrate_features, check_range
+from ..utils.data import generate_schema, calculate_null_rate, get_unmatched_nullrate_features, check_range, iqr_bounds
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import create_engine, text
 from copy import deepcopy
@@ -58,7 +58,7 @@ class DataCleaner(BaseModel):
         "loads data collector artifacts if not provided in param"
         try:
             # data
-            if self.data_collector_df.empty: 
+            if self.data_collector_df is None: 
                 mssg = "data not provided in runtime"
                 print(mssg)
                 logger.info(mssg)
@@ -112,7 +112,7 @@ class DataCleaner(BaseModel):
                 logger.info(mssg)
 
             # schema
-            if not self.data_collector_schema: 
+            if self.data_collector_schema is None: 
                 mssg = "schema not provided in runtime"
                 print(mssg)
                 logger.info(mssg)
@@ -166,18 +166,6 @@ class DataCleaner(BaseModel):
             print("validating schema")
             # generate fresh schema for loaded data
             calculated_schema = generate_schema(self.data_collector_df)
-            
-            # print unmatched schema
-            # calculated_schema_dict = calculated_schema.model_dump()
-            # df_schema_dict = self.data_collector_schema.model_dump()
-            # for key in calculated_schema_dict: 
-            #     if calculated_schema_dict[key] != df_schema_dict[key]: 
-            #         print(key)
-            #         print("-"*len(key))
-            #         for k, v in calculated_schema_dict[key].items(): 
-            #             if calculated_schema_dict[key][k] != df_schema_dict[key][k]: 
-            #                 print(f"{k}, calculated: {v}, expected: {df_schema_dict[key][k]}")
-            # del calculated_schema_dict, df_schema_dict
 
             # validate schmea
             assert self.data_collector_schema == calculated_schema
@@ -237,7 +225,7 @@ class DataCleaner(BaseModel):
                 rec_counts += df[df.stockcode==code].shape[0]
             logger.info(f"{rec_counts} records are non-product entries")
 
-            # drop pure alphabetic codes as they are non-product rentries
+            # drop pure alphabetic codes as they are non-customer/non-product entries
             for code in pure_alphabetic_sc:
                 df.drop(df[df.stockcode==code].index, axis=0, inplace=True) 
             logger.info("dropped non-product entries")
@@ -302,11 +290,18 @@ class DataCleaner(BaseModel):
             df.returned = df.returned.astype('str').str.strip().str.lower()
             logger.info('inserted value on feature \'returned\'')
 
+            # insert value on feature wholesale
+            df.loc[:, 'wholesale'] = np.where( (df.quantity>iqr_bounds(df.quantity)["higher_bound"]), 'yes', 'no')
+            df.wholesale = df.wholesale.astype('str').str.strip().str.lower()
+            logger.info('inserted value on feature \'wholesale\'')
+
             # validate null rate
             current_nullrate = calculate_null_rate(df)
             current_nullrate.pop('returned')
+            current_nullrate.pop('wholesale')
             assert current_nullrate == initial_nullrate
             assert df.returned.isnull().sum()==0
+            assert df.wholesale.isnull().sum()==0
 
             # calculate fresh nullrate
             del initial_nullrate
@@ -326,15 +321,15 @@ class DataCleaner(BaseModel):
             # records with quantity greater than 20000 are mistyped quantity of order by the customer as they have canceled records
             df.drop(df[df.quantity>20000].index, axis=0, inplace=True)
 
+            # update an incorrect quantity from 1 to 60
+            df.loc[748143, 'quantity'] = 60
+
             # as records are dropped from quantity, updated null rate will be used
             del initial_nullrate
             initial_nullrate = calculate_null_rate(df)
             logger.info("cleaning completed for feature \'quantity\'")
 
             print("cleaning feature named \'price\'")
-            # price>500 are actual outliers
-            df.drop(df[df.price>500].index, axis=0, inplace=True)
-
             # drop records as less than zero refers to accounting adjustment entries and equal to zero refers to free samples
             df.drop(df[df.price<=0].index, axis=0, inplace=True)
 
@@ -445,7 +440,7 @@ class DataCleaner(BaseModel):
             logger.info("cleaned data persisted successfully")
 
             # persist schema 
-            dump_json(self.df_schema, self.schema_path)
+            dump_json(self.df_schema.model_dump(), self.schema_path)
             logger.info("schema persisted successfully")
         except Exception as e: 
             logger.error(str(e))
